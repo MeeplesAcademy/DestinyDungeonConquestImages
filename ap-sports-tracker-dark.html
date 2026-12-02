@@ -2149,7 +2149,7 @@ function sortByLiveRecord(teamNames, liveRecords, primaryKey){
 // Live NHL standings — same defensive pattern as the NFL/Big Ten/MLB fetches.
 const ESPN_NHL_STANDINGS_URL = "https://site.api.espn.com/apis/v2/sports/hockey/nhl/standings?type=0&level=3";
 let nhlStandingsFetchState = "idle"; // idle | loading | done | failed
-let NHL_LIVE_RECORDS = {}; // team full name -> { w, l, ot }
+let NHL_LIVE_RECORDS = {}; // team full name -> { w, l, ot, pts }
 
 // Walks the response to find each division's own entries + season type,
 // keeping the division boundary intact — needed both to preserve ESPN's
@@ -2201,7 +2201,11 @@ async function fetchNHLStandings(forceRerender){
         const l = findStatValue(stats, "losses");
         const ot = findStatValue(stats, "otlosses", "otl");
         if (w == null || l == null) return;
-        NHL_LIVE_RECORDS[teamName] = { w, l, ot: ot ?? "0", espnRank: idxInGroup };
+        // Points: take ESPN's own value when present; otherwise compute it
+        // (2 per win, 1 per OT/shootout loss) so the column never goes blank.
+        let pts = findStatValue(stats, "points", "pts");
+        if (pts == null) pts = String((parseInt(w, 10) || 0) * 2 + (parseInt(ot ?? "0", 10) || 0));
+        NHL_LIVE_RECORDS[teamName] = { w, l, ot: ot ?? "0", pts, espnRank: idxInGroup };
         matched++;
       });
     });
@@ -2231,9 +2235,10 @@ function nhlStandingsRow(teamName, myList){
   const w = live ? live.w : "—";
   const l = live ? live.l : "—";
   const ot = live ? live.ot : "—";
+  const pts = live ? live.pts : "—";
   return `<tr class="${shaded ? "my-team" : ""}"${styleAttr}>
     <td>${teamName}</td>
-    <td>${w}</td><td>${l}</td><td>${ot}</td>
+    <td>${w}</td><td>${l}</td><td>${ot}</td><td><strong>${pts}</strong></td>
   </tr>`;
 }
 
@@ -2888,8 +2893,8 @@ function renderNHLStandings(){
   NHL_DISPLAY_ORDER.forEach(([conf, div]) => {
     html += `<table class="standings">
       <caption>${conf} ${div}</caption>
-      <tr><th>Team</th><th>W</th><th>L</th><th>OT</th></tr>
-      ${sortByLiveRecord(NHL_STANDINGS[conf][div], NHL_LIVE_RECORDS).map(t => nhlStandingsRow(t, MY_TEAMS_NHL)).join("")}
+      <tr><th>Team</th><th>W</th><th>L</th><th>OT</th><th>PTS</th></tr>
+      ${sortByLiveRecord(NHL_STANDINGS[conf][div], NHL_LIVE_RECORDS, "pts").map(t => nhlStandingsRow(t, MY_TEAMS_NHL)).join("")}
     </table>`;
   });
   html += `</div>`;
